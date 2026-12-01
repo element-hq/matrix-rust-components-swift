@@ -1051,6 +1051,11 @@ public protocol ClientProtocol: AnyObject, Sendable {
     func fetchMediaPreviewConfig() async throws  -> MediaPreviewConfig?
     
     /**
+     * Fetch the presence of a user from the homeserver.
+     */
+    func fetchPresence(userId: String) async throws  -> PresenceInfo
+    
+    /**
      * Fetch the server's message retention policy configuration.
      *
      * Returns the server-level retention policy limits and any per-room
@@ -2454,6 +2459,25 @@ open func fetchMediaPreviewConfig()async throws  -> MediaPreviewConfig?  {
             completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_rust_buffer,
             freeFunc: ffi_matrix_sdk_ffi_rust_future_free_rust_buffer,
             liftFunc: FfiConverterOptionTypeMediaPreviewConfig.lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
+    /**
+     * Fetch the presence of a user from the homeserver.
+     */
+open func fetchPresence(userId: String)async throws  -> PresenceInfo  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_client_fetch_presence(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(userId)
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePresenceInfo_lift,
             errorHandler: FfiConverterTypeClientError_lift
         )
 }
@@ -11312,6 +11336,18 @@ public protocol RoomProtocol: AnyObject, Sendable {
      */
     func markAsRead(receiptType: ReceiptType) async throws 
     
+    /**
+     * Get a `matrix:` URI permalink to an event in this room.
+     */
+    func matrixEventPermalink(eventId: String) async throws  -> String
+    
+    /**
+     * Get a `matrix:` URI permalink to this room.
+     *
+     * If `join` is true, the URI will contain the `action=join` parameter.
+     */
+    func matrixPermalink(join: Bool) async throws  -> String
+    
     func matrixToEventPermalink(eventId: String) async throws  -> String
     
     func matrixToPermalink() async throws  -> String
@@ -12773,6 +12809,46 @@ open func markAsRead(receiptType: ReceiptType)async throws   {
             completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_void,
             freeFunc: ffi_matrix_sdk_ffi_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
+    /**
+     * Get a `matrix:` URI permalink to an event in this room.
+     */
+open func matrixEventPermalink(eventId: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_room_matrix_event_permalink(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(eventId)
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
+    /**
+     * Get a `matrix:` URI permalink to this room.
+     *
+     * If `join` is true, the URI will contain the `action=join` parameter.
+     */
+open func matrixPermalink(join: Bool)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_room_matrix_permalink(
+                        self.uniffiCloneHandle(),FfiConverterBool.lower(join)
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
             errorHandler: FfiConverterTypeClientError_lift
         )
 }
@@ -27669,6 +27745,89 @@ public func FfiConverterTypePredecessorRoom_lift(_ buf: RustBuffer) throws -> Pr
 #endif
 public func FfiConverterTypePredecessorRoom_lower(_ value: PredecessorRoom) -> RustBuffer {
     return FfiConverterTypePredecessorRoom.lower(value)
+}
+
+
+/**
+ * A user's presence, as reported by the homeserver.
+ */
+public struct PresenceInfo: Equatable, Hashable {
+    public var presence: PresenceState
+    /**
+     * The user's status message, if they set one.
+     */
+    public var statusMsg: String?
+    /**
+     * Whether the user is currently active.
+     */
+    public var currentlyActive: Bool?
+    /**
+     * How long ago, in milliseconds, the user last performed an action.
+     */
+    public var lastActiveAgoMs: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(presence: PresenceState, 
+        /**
+         * The user's status message, if they set one.
+         */statusMsg: String?, 
+        /**
+         * Whether the user is currently active.
+         */currentlyActive: Bool?, 
+        /**
+         * How long ago, in milliseconds, the user last performed an action.
+         */lastActiveAgoMs: UInt64?) {
+        self.presence = presence
+        self.statusMsg = statusMsg
+        self.currentlyActive = currentlyActive
+        self.lastActiveAgoMs = lastActiveAgoMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PresenceInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePresenceInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PresenceInfo {
+        return
+            try PresenceInfo(
+                presence: FfiConverterTypePresenceState.read(from: &buf), 
+                statusMsg: FfiConverterOptionString.read(from: &buf), 
+                currentlyActive: FfiConverterOptionBool.read(from: &buf), 
+                lastActiveAgoMs: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PresenceInfo, into buf: inout [UInt8]) {
+        FfiConverterTypePresenceState.write(value.presence, into: &buf)
+        FfiConverterOptionString.write(value.statusMsg, into: &buf)
+        FfiConverterOptionBool.write(value.currentlyActive, into: &buf)
+        FfiConverterOptionUInt64.write(value.lastActiveAgoMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePresenceInfo_lift(_ buf: RustBuffer) throws -> PresenceInfo {
+    return try FfiConverterTypePresenceInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePresenceInfo_lower(_ value: PresenceInfo) -> RustBuffer {
+    return FfiConverterTypePresenceInfo.lower(value)
 }
 
 
@@ -62850,6 +63009,17 @@ public func logEvent(file: String, line: UInt32?, level: LogLevel, target: Strin
 }
 }
 /**
+ * Generates a `matrix:` URI permalink to the given room alias.
+ */
+public func matrixRoomAliasPermalink(roomAlias: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_matrix_sdk_ffi_fn_func_matrix_room_alias_permalink(
+        FfiConverterString.lower(roomAlias),uniffiCallStatus
+    )
+})
+}
+/**
  * Generates a `matrix.to` permalink to the given room alias.
  */
 public func matrixToRoomAliasPermalink(roomAlias: String)throws  -> String  {
@@ -62893,6 +63063,17 @@ public func matrixToUserPermalink(userId: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
         uniffiCallStatus in
     uniffi_matrix_sdk_ffi_fn_func_matrix_to_user_permalink(
+        FfiConverterString.lower(userId),uniffiCallStatus
+    )
+})
+}
+/**
+ * Generates a `matrix:` URI permalink to the given userID.
+ */
+public func matrixUserPermalink(userId: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeClientError_lift) {
+        uniffiCallStatus in
+    uniffi_matrix_sdk_ffi_fn_func_matrix_user_permalink(
         FfiConverterString.lower(userId),uniffiCallStatus
     )
 })
@@ -63139,6 +63320,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_func_log_event() != 12580) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_matrix_sdk_ffi_checksum_func_matrix_room_alias_permalink() != 17020) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_matrix_sdk_ffi_checksum_func_matrix_to_room_alias_permalink() != 43825) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -63149,6 +63333,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_func_matrix_to_user_permalink() != 3430) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_func_matrix_user_permalink() != 5996) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_func_suggested_power_level_for_role() != 18936) {
@@ -63293,6 +63480,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_fetch_media_preview_config() != 4594) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_fetch_presence() != 42748) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_fetch_retention_configuration() != 33686) {
@@ -64193,6 +64383,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_room_mark_as_read() != 21259) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_room_matrix_event_permalink() != 28569) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_room_matrix_permalink() != 33810) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_room_matrix_to_event_permalink() != 63905) {
