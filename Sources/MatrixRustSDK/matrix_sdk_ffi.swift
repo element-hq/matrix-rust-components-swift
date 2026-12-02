@@ -1253,6 +1253,11 @@ public protocol ClientProtocol: AnyObject, Sendable {
     func isReportRoomApiSupported() async throws  -> Bool
     
     /**
+     * Checks if the server supports the report user API.
+     */
+    func isReportUserApiSupported() async throws  -> Bool
+    
+    /**
      * Checks if a room alias is not in use yet.
      *
      * Returns:
@@ -1442,6 +1447,8 @@ public protocol ClientProtocol: AnyObject, Sendable {
     func registerNotificationHandler(listener: SyncNotificationListener) async 
     
     func removeAvatar() async throws 
+    
+    func reportUser(userId: String, reason: String) async throws 
     
     func requestOpenidToken() async throws  -> OpenIdToken
     
@@ -3091,6 +3098,25 @@ open func isReportRoomApiSupported()async throws  -> Bool  {
 }
     
     /**
+     * Checks if the server supports the report user API.
+     */
+open func isReportUserApiSupported()async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_client_is_report_user_api_supported(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_i8,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_i8,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
+    /**
      * Checks if a room alias is not in use yet.
      *
      * Returns:
@@ -3553,6 +3579,22 @@ open func removeAvatar()async throws   {
             rustFutureFunc: {
                 uniffi_matrix_sdk_ffi_fn_method_client_remove_avatar(
                         self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_void,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_void,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
+open func reportUser(userId: String, reason: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_client_report_user(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(userId),FfiConverterString.lower(reason)
                 )
             },
             pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_void,
@@ -11862,7 +11904,13 @@ public protocol RoomProtocol: AnyObject, Sendable {
      * The packs the user enabled globally come first, then the packs defined
      * in this room, then the packs of the joined spaces it belongs to.
      */
-    func imagePacks(spaceService: SpaceService) async throws  -> [ImagePack]
+    func availableImagePacks(spaceService: SpaceService) async throws  -> [ImagePack]
+    
+    /**
+     * Get all the image packs defined in this room, including the ones
+     * without images, to manage them. They are sorted by state key.
+     */
+    func roomImagePacks() async throws  -> [ImagePack]
     
     /**
      * Subscribe to the message-like events of the given type in this room.
@@ -14172,12 +14220,32 @@ open func sendStickyDelayedEvent(eventType: String, content: String, delayMs: UI
      * The packs the user enabled globally come first, then the packs defined
      * in this room, then the packs of the joined spaces it belongs to.
      */
-open func imagePacks(spaceService: SpaceService)async throws  -> [ImagePack]  {
+open func availableImagePacks(spaceService: SpaceService)async throws  -> [ImagePack]  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_matrix_sdk_ffi_fn_method_room_image_packs(
+                uniffi_matrix_sdk_ffi_fn_method_room_available_image_packs(
                         self.uniffiCloneHandle(),FfiConverterTypeSpaceService_lower(spaceService)
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterSequenceTypeImagePack.lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
+    /**
+     * Get all the image packs defined in this room, including the ones
+     * without images, to manage them. They are sorted by state key.
+     */
+open func roomImagePacks()async throws  -> [ImagePack]  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_room_room_image_packs(
+                        self.uniffiCloneHandle()
                 )
             },
             pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
@@ -40010,7 +40078,7 @@ public enum LatestEventValue {
     case none
     case remote(timestamp: Timestamp, sender: String, isOwn: Bool, profile: ProfileDetails, content: TimelineItemContent
     )
-    case remoteInvite(timestamp: Timestamp, inviter: String?, inviterProfile: ProfileDetails
+    case remoteInvite(inviter: String?, inviterProfile: ProfileDetails
     )
     case local(timestamp: Timestamp, sender: String, profile: ProfileDetails, content: TimelineItemContent, state: LatestEventValueLocalState
     )
@@ -40040,7 +40108,7 @@ public struct FfiConverterTypeLatestEventValue: FfiConverterRustBuffer {
         case 2: return .remote(timestamp: try FfiConverterTypeTimestamp.read(from: &buf), sender: try FfiConverterString.read(from: &buf), isOwn: try FfiConverterBool.read(from: &buf), profile: try FfiConverterTypeProfileDetails.read(from: &buf), content: try FfiConverterTypeTimelineItemContent.read(from: &buf)
         )
         
-        case 3: return .remoteInvite(timestamp: try FfiConverterTypeTimestamp.read(from: &buf), inviter: try FfiConverterOptionString.read(from: &buf), inviterProfile: try FfiConverterTypeProfileDetails.read(from: &buf)
+        case 3: return .remoteInvite(inviter: try FfiConverterOptionString.read(from: &buf), inviterProfile: try FfiConverterTypeProfileDetails.read(from: &buf)
         )
         
         case 4: return .local(timestamp: try FfiConverterTypeTimestamp.read(from: &buf), sender: try FfiConverterString.read(from: &buf), profile: try FfiConverterTypeProfileDetails.read(from: &buf), content: try FfiConverterTypeTimelineItemContent.read(from: &buf), state: try FfiConverterTypeLatestEventValueLocalState.read(from: &buf)
@@ -40067,9 +40135,8 @@ public struct FfiConverterTypeLatestEventValue: FfiConverterRustBuffer {
             FfiConverterTypeTimelineItemContent.write(content, into: &buf)
             
         
-        case let .remoteInvite(timestamp,inviter,inviterProfile):
+        case let .remoteInvite(inviter,inviterProfile):
             writeInt(&buf, Int32(3))
-            FfiConverterTypeTimestamp.write(timestamp, into: &buf)
             FfiConverterOptionString.write(inviter, into: &buf)
             FfiConverterTypeProfileDetails.write(inviterProfile, into: &buf)
             
@@ -63581,6 +63648,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_client_is_report_room_api_supported() != 26132) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_is_report_user_api_supported() != 28240) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_is_room_alias_available() != 16005) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -63645,6 +63715,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_remove_avatar() != 31550) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_report_user() != 41669) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_request_openid_token() != 65329) {
@@ -64580,7 +64653,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_room_send_sticky_delayed_event() != 20506) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_matrix_sdk_ffi_checksum_method_room_image_packs() != 24997) {
+    if (uniffi_matrix_sdk_ffi_checksum_method_room_available_image_packs() != 23273) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_room_room_image_packs() != 17331) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_room_subscribe_to_message_like_events() != 31308) {
