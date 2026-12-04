@@ -921,6 +921,58 @@ public protocol ClientProtocol: AnyObject, Sendable {
     func canDeactivateAccount()  -> Bool
     
     /**
+     * Checks which modes of QR code login this client supports to grant a
+     * login to a new client.
+     *
+     * This is meant for an existing client that is logged in. For a new
+     * client that wants to log in, use
+     * [`Client::check_qr_login_support()`] instead.
+     *
+     * Call this before offering to grant a login with a QR code, to only offer
+     * the supported modes to the user. For example, this avoids the
+     * [`HumanQrGrantLoginError::UnsupportedProtocol`] error when the
+     * authorization server doesn't support the device authorization grant.
+     *
+     * This returns [`QrCodeLoginSupport::Unsupported`] unless OAuth 2.0 was
+     * used to log in this client and the authorization server supports the
+     * device authorization grant. Otherwise, scanning a QR code is supported,
+     * and generating a QR code is supported if the homeserver supports
+     * creating rendezvous sessions.
+     *
+     * Returns an error if the support can't be fetched from the servers, so
+     * that it can be retried later.
+     *
+     * Granting a login also requires this device to have the private
+     * cross-signing keys, which is usually the case once it is verified. This
+     * isn't checked here, because it can change when this device is verified.
+     * Otherwise, granting a login fails with
+     * [`HumanQrGrantLoginError::MissingSecretsBackup`].
+     *
+     * [`HumanQrGrantLoginError::MissingSecretsBackup`]: crate::qr_code::HumanQrGrantLoginError::MissingSecretsBackup
+     * [`HumanQrGrantLoginError::UnsupportedProtocol`]: crate::qr_code::HumanQrGrantLoginError::UnsupportedProtocol
+     */
+    func checkQrGrantLoginSupport() async throws  -> QrCodeLoginSupport
+    
+    /**
+     * Checks which modes of QR code login this client supports to log in.
+     *
+     * This is meant for a new client that isn't logged in yet. For an
+     * existing client that wants to grant a login to a new client, use
+     * [`Client::check_qr_grant_login_support()`] instead.
+     *
+     * Call this before offering to log in with a QR code, to only offer the
+     * supported modes to the user.
+     *
+     * Scanning a QR code is always supported, so this never returns
+     * [`QrCodeLoginSupport::Unsupported`]. Generating a QR code is supported
+     * if the homeserver supports creating rendezvous sessions.
+     *
+     * Returns an error if the support can't be fetched from the homeserver,
+     * so that it can be retried later.
+     */
+    func checkQrLoginSupport() async throws  -> QrCodeLoginSupport
+    
+    /**
      * Clear all the non-critical caches for this Client instance.
      *
      * WARNING: This will clear all the caches, including the base store (state
@@ -1118,14 +1170,14 @@ public protocol ClientProtocol: AnyObject, Sendable {
      */
     func getMaxMediaUploadSize() async throws  -> UInt64
     
-    func getMediaContent(mediaSource: MediaSource) async throws  -> Data
+    func getMediaContent(mediaSource: MediaSource, progressWatcher: ProgressWatcher?) async throws  -> Data
     
     /**
      * Retrieves a media file from the media source
      *
      * Not available on Wasm platforms, due to lack of accessible file system.
      */
-    func getMediaFile(mediaSource: MediaSource, filename: String?, mimeType: String, useCache: Bool, tempDir: String?) async throws  -> MediaFileHandle
+    func getMediaFile(mediaSource: MediaSource, filename: String?, mimeType: String, useCache: Bool, tempDir: String?, progressWatcher: ProgressWatcher?) async throws  -> MediaFileHandle
     
     /**
      * Get the media previews timeline display policy currently stored in the
@@ -1236,11 +1288,6 @@ public protocol ClientProtocol: AnyObject, Sendable {
      * LiveKit support.
      */
     func isLivekitRtcSupported() async throws  -> Bool
-    
-    /**
-     * Checks if the server supports login using a QR code.
-     */
-    func isLoginWithQrCodeSupported() async throws  -> Bool
     
     /**
      * Checks if the server supports the Profiles sliding sync extension.
@@ -1913,6 +1960,17 @@ public protocol ClientProtocol: AnyObject, Sendable {
     func userIdServerName() throws  -> String
     
     /**
+     * Checks if this client can grant a login to a new client by
+     * generating a QR code.
+     *
+     * This is only meant for an existing client that is logged in,
+     * despite its name. It is equivalent to checking whether
+     * [`Client::check_qr_grant_login_support()`] returns
+     * `QrCodeLoginSupport::ScanAndGenerate`.
+     */
+    func isLoginWithQrCodeSupported() async throws  -> Bool
+    
+    /**
      * Adds a recently used emoji to the list and uploads the updated
      * `io.element.recent_emoji` content to the global account data.
      */
@@ -2147,6 +2205,86 @@ open func canDeactivateAccount() -> Bool  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Checks which modes of QR code login this client supports to grant a
+     * login to a new client.
+     *
+     * This is meant for an existing client that is logged in. For a new
+     * client that wants to log in, use
+     * [`Client::check_qr_login_support()`] instead.
+     *
+     * Call this before offering to grant a login with a QR code, to only offer
+     * the supported modes to the user. For example, this avoids the
+     * [`HumanQrGrantLoginError::UnsupportedProtocol`] error when the
+     * authorization server doesn't support the device authorization grant.
+     *
+     * This returns [`QrCodeLoginSupport::Unsupported`] unless OAuth 2.0 was
+     * used to log in this client and the authorization server supports the
+     * device authorization grant. Otherwise, scanning a QR code is supported,
+     * and generating a QR code is supported if the homeserver supports
+     * creating rendezvous sessions.
+     *
+     * Returns an error if the support can't be fetched from the servers, so
+     * that it can be retried later.
+     *
+     * Granting a login also requires this device to have the private
+     * cross-signing keys, which is usually the case once it is verified. This
+     * isn't checked here, because it can change when this device is verified.
+     * Otherwise, granting a login fails with
+     * [`HumanQrGrantLoginError::MissingSecretsBackup`].
+     *
+     * [`HumanQrGrantLoginError::MissingSecretsBackup`]: crate::qr_code::HumanQrGrantLoginError::MissingSecretsBackup
+     * [`HumanQrGrantLoginError::UnsupportedProtocol`]: crate::qr_code::HumanQrGrantLoginError::UnsupportedProtocol
+     */
+open func checkQrGrantLoginSupport()async throws  -> QrCodeLoginSupport  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_client_check_qr_grant_login_support(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeQrCodeLoginSupport_lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
+    /**
+     * Checks which modes of QR code login this client supports to log in.
+     *
+     * This is meant for a new client that isn't logged in yet. For an
+     * existing client that wants to grant a login to a new client, use
+     * [`Client::check_qr_grant_login_support()`] instead.
+     *
+     * Call this before offering to log in with a QR code, to only offer the
+     * supported modes to the user.
+     *
+     * Scanning a QR code is always supported, so this never returns
+     * [`QrCodeLoginSupport::Unsupported`]. Generating a QR code is supported
+     * if the homeserver supports creating rendezvous sessions.
+     *
+     * Returns an error if the support can't be fetched from the homeserver,
+     * so that it can be retried later.
+     */
+open func checkQrLoginSupport()async throws  -> QrCodeLoginSupport  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_client_check_qr_login_support(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeQrCodeLoginSupport_lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
 }
     
     /**
@@ -2652,12 +2790,12 @@ open func getMaxMediaUploadSize()async throws  -> UInt64  {
         )
 }
     
-open func getMediaContent(mediaSource: MediaSource)async throws  -> Data  {
+open func getMediaContent(mediaSource: MediaSource, progressWatcher: ProgressWatcher?)async throws  -> Data  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_matrix_sdk_ffi_fn_method_client_get_media_content(
-                        self.uniffiCloneHandle(),FfiConverterTypeMediaSource_lower(mediaSource)
+                        self.uniffiCloneHandle(),FfiConverterTypeMediaSource_lower(mediaSource),FfiConverterOptionCallbackInterfaceProgressWatcher.lower(progressWatcher)
                 )
             },
             pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
@@ -2673,12 +2811,12 @@ open func getMediaContent(mediaSource: MediaSource)async throws  -> Data  {
      *
      * Not available on Wasm platforms, due to lack of accessible file system.
      */
-open func getMediaFile(mediaSource: MediaSource, filename: String?, mimeType: String, useCache: Bool, tempDir: String?)async throws  -> MediaFileHandle  {
+open func getMediaFile(mediaSource: MediaSource, filename: String?, mimeType: String, useCache: Bool, tempDir: String?, progressWatcher: ProgressWatcher?)async throws  -> MediaFileHandle  {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_matrix_sdk_ffi_fn_method_client_get_media_file(
-                        self.uniffiCloneHandle(),FfiConverterTypeMediaSource_lower(mediaSource),FfiConverterOptionString.lower(filename),FfiConverterString.lower(mimeType),FfiConverterBool.lower(useCache),FfiConverterOptionString.lower(tempDir)
+                        self.uniffiCloneHandle(),FfiConverterTypeMediaSource_lower(mediaSource),FfiConverterOptionString.lower(filename),FfiConverterString.lower(mimeType),FfiConverterBool.lower(useCache),FfiConverterOptionString.lower(tempDir),FfiConverterOptionCallbackInterfaceProgressWatcher.lower(progressWatcher)
                 )
             },
             pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_u64,
@@ -3029,25 +3167,6 @@ open func isLivekitRtcSupported()async throws  -> Bool  {
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_matrix_sdk_ffi_fn_method_client_is_livekit_rtc_supported(
-                        self.uniffiCloneHandle()
-                )
-            },
-            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_i8,
-            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_i8,
-            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_i8,
-            liftFunc: FfiConverterBool.lift,
-            errorHandler: FfiConverterTypeClientError_lift
-        )
-}
-    
-    /**
-     * Checks if the server supports login using a QR code.
-     */
-open func isLoginWithQrCodeSupported()async throws  -> Bool  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_matrix_sdk_ffi_fn_method_client_is_login_with_qr_code_supported(
                         self.uniffiCloneHandle()
                 )
             },
@@ -4765,6 +4884,31 @@ open func userIdServerName()throws  -> String  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+    
+    /**
+     * Checks if this client can grant a login to a new client by
+     * generating a QR code.
+     *
+     * This is only meant for an existing client that is logged in,
+     * despite its name. It is equivalent to checking whether
+     * [`Client::check_qr_grant_login_support()`] returns
+     * `QrCodeLoginSupport::ScanAndGenerate`.
+     */
+open func isLoginWithQrCodeSupported()async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_client_is_login_with_qr_code_supported(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_i8,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_i8,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
 }
     
     /**
@@ -11681,6 +11825,28 @@ public protocol RoomProtocol: AnyObject, Sendable {
      */
     func subscribeToKnockRequests(listener: KnockRequestsListener) async throws  -> TaskHandle
     
+    /**
+     * Subscribe to changes of this room's members.
+     *
+     * The listener is called whenever something happened that may change the
+     * members returned by [`Room::members_no_sync`]:
+     *
+     * - an `m.room.member` state event is received in a sync response,
+     * - an `m.room.power_levels` state event is received in a sync response,
+     * as it changes the members' power levels and roles,
+     * - the global profile of one of the members changes.
+     *
+     * The listener carries no payload: the members should be reloaded with
+     * [`Room::members_no_sync`] when it is called. A reload may find that
+     * nothing changed.
+     *
+     * This is a simple substitution for the lack of a reactive room members
+     * API.
+     *
+     * Use the returned [`TaskHandle`] to cancel the subscription.
+     */
+    func subscribeToMembersChanges(listener: RoomMembersChangesListener)  -> TaskHandle
+    
     func subscribeToRoomInfoUpdates(listener: RoomInfoListener)  -> TaskHandle
     
     /**
@@ -13725,6 +13891,36 @@ open func subscribeToKnockRequests(listener: KnockRequestsListener)async throws 
             liftFunc: FfiConverterTypeTaskHandle_lift,
             errorHandler: FfiConverterTypeClientError_lift
         )
+}
+    
+    /**
+     * Subscribe to changes of this room's members.
+     *
+     * The listener is called whenever something happened that may change the
+     * members returned by [`Room::members_no_sync`]:
+     *
+     * - an `m.room.member` state event is received in a sync response,
+     * - an `m.room.power_levels` state event is received in a sync response,
+     * as it changes the members' power levels and roles,
+     * - the global profile of one of the members changes.
+     *
+     * The listener carries no payload: the members should be reloaded with
+     * [`Room::members_no_sync`] when it is called. A reload may find that
+     * nothing changed.
+     *
+     * This is a simple substitution for the lack of a reactive room members
+     * API.
+     *
+     * Use the returned [`TaskHandle`] to cancel the subscription.
+     */
+open func subscribeToMembersChanges(listener: RoomMembersChangesListener) -> TaskHandle  {
+    return try!  FfiConverterTypeTaskHandle_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_matrix_sdk_ffi_fn_method_room_subscribe_to_members_changes(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfaceRoomMembersChangesListener_lower(listener),uniffiCallStatus
+    )
+})
 }
     
 open func subscribeToRoomInfoUpdates(listener: RoomInfoListener) -> TaskHandle  {
@@ -54911,6 +55107,143 @@ public func FfiConverterCallbackInterfaceRoomListServiceSyncIndicatorListener_lo
 
 
 /**
+ * A listener for the changes of a room's members, registered with
+ * [`Room::subscribe_to_members_changes`].
+ */
+public protocol RoomMembersChangesListener: AnyObject, Sendable {
+    
+    func onChange() 
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceRoomMembersChangesListener {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceRoomMembersChangesListener = UniffiVTableCallbackInterfaceRoomMembersChangesListener(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceRoomMembersChangesListener.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface RoomMembersChangesListener: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceRoomMembersChangesListener.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface RoomMembersChangesListener: handle missing in uniffiClone")
+            }
+        },
+        onChange: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceRoomMembersChangesListener.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.onChange(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceRoomMembersChangesListener> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceRoomMembersChangesListener>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitRoomMembersChangesListener() {
+    uniffi_matrix_sdk_ffi_fn_init_callback_vtable_roommemberschangeslistener(UniffiCallbackInterfaceRoomMembersChangesListener.vtablePtr)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfaceRoomMembersChangesListener {
+    fileprivate static let handleMap = UniffiHandleMap<RoomMembersChangesListener>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfaceRoomMembersChangesListener : FfiConverter {
+    typealias SwiftType = RoomMembersChangesListener
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceRoomMembersChangesListener_lift(_ handle: UInt64) throws -> RoomMembersChangesListener {
+    return try FfiConverterCallbackInterfaceRoomMembersChangesListener.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceRoomMembersChangesListener_lower(_ v: RoomMembersChangesListener) -> UInt64 {
+    return FfiConverterCallbackInterfaceRoomMembersChangesListener.lower(v)
+}
+
+
+
+
+/**
  * A listener for the message-like events of a single type, registered with
  * [`Room::subscribe_to_message_like_events`].
  */
@@ -63501,6 +63834,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_client_can_deactivate_account() != 46985) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_check_qr_grant_login_support() != 37820) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_check_qr_login_support() != 9566) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_clear_caches() != 23784) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -63576,10 +63915,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_client_get_max_media_upload_size() != 31461) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_matrix_sdk_ffi_checksum_method_client_get_media_content() != 13672) {
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_get_media_content() != 55500) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_matrix_sdk_ffi_checksum_method_client_get_media_file() != 46613) {
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_get_media_file() != 33194) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_get_media_preview_display_policy() != 54801) {
@@ -63637,9 +63976,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_is_livekit_rtc_supported() != 40384) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_matrix_sdk_ffi_checksum_method_client_is_login_with_qr_code_supported() != 48668) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_is_profiles_sliding_sync_extension_supported() != 2146) {
@@ -63892,6 +64228,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_user_id_server_name() != 46746) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_is_login_with_qr_code_supported() != 8824) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_add_recent_emoji() != 6775) {
@@ -64585,6 +64924,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_room_subscribe_to_knock_requests() != 30200) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_room_subscribe_to_members_changes() != 14134) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_room_subscribe_to_room_info_updates() != 21243) {
@@ -65376,6 +65718,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_roominfolistener_call() != 26634) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_matrix_sdk_ffi_checksum_method_roommemberschangeslistener_on_change() != 17376) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_matrix_sdk_ffi_checksum_method_roomstateeventslistener_on_update() != 57215) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -65510,6 +65855,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitRoomListLoadingStateListener()
     uniffiCallbackInitRoomListServiceStateListener()
     uniffiCallbackInitRoomListServiceSyncIndicatorListener()
+    uniffiCallbackInitRoomMembersChangesListener()
     uniffiCallbackInitRoomMessageLikeEventsListener()
     uniffiCallbackInitRoomStateEventsListener()
     uniffiCallbackInitSearchServicePaginationStateListener()
