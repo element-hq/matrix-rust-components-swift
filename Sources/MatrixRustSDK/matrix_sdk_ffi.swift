@@ -1187,6 +1187,14 @@ public protocol ClientProtocol: AnyObject, Sendable {
     
     func getMediaThumbnail(mediaSource: MediaSource, width: UInt64, height: UInt64, animated: Bool) async throws  -> Data
     
+    /**
+     * Gets the rooms the current user shares with `user_id`.
+     *
+     * Pass the `next_batch` of a previous result as `from` to get the next
+     * batch, or `None` for the first one.
+     */
+    func getMutualRooms(userId: String, from: String?) async throws  -> MutualRooms
+    
     func getNotificationSettings() async  -> NotificationSettings
     
     func getProfile(userId: String) async throws  -> UserProfile
@@ -1288,6 +1296,11 @@ public protocol ClientProtocol: AnyObject, Sendable {
      * LiveKit support.
      */
     func isLivekitRtcSupported() async throws  -> Bool
+    
+    /**
+     * Checks if the server supports the mutual rooms API.
+     */
+    func isMutualRoomsApiSupported() async throws  -> Bool
     
     /**
      * Checks if the server supports the Profiles sliding sync extension.
@@ -2863,6 +2876,28 @@ open func getMediaThumbnail(mediaSource: MediaSource, width: UInt64, height: UIn
         )
 }
     
+    /**
+     * Gets the rooms the current user shares with `user_id`.
+     *
+     * Pass the `next_batch` of a previous result as `from` to get the next
+     * batch, or `None` for the first one.
+     */
+open func getMutualRooms(userId: String, from: String?)async throws  -> MutualRooms  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_client_get_mutual_rooms(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(userId),FfiConverterOptionString.lower(from)
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeMutualRooms_lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
 open func getNotificationSettings()async  -> NotificationSettings  {
     return
         try!  await uniffiRustCallAsync(
@@ -3167,6 +3202,25 @@ open func isLivekitRtcSupported()async throws  -> Bool  {
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_matrix_sdk_ffi_fn_method_client_is_livekit_rtc_supported(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_matrix_sdk_ffi_rust_future_poll_i8,
+            completeFunc: ffi_matrix_sdk_ffi_rust_future_complete_i8,
+            freeFunc: ffi_matrix_sdk_ffi_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
+            errorHandler: FfiConverterTypeClientError_lift
+        )
+}
+    
+    /**
+     * Checks if the server supports the mutual rooms API.
+     */
+open func isMutualRoomsApiSupported()async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_matrix_sdk_ffi_fn_method_client_is_mutual_rooms_api_supported(
                         self.uniffiCloneHandle()
                 )
             },
@@ -5200,7 +5254,10 @@ public protocol ClientBuilderProtocol: AnyObject, Sendable {
      * notification process for example.
      *
      * It disables the Event Cache and the Latest Events, see
-     * [`matrix_sdk::ClientBuilder::with_event_cache`].
+     * [`matrix_sdk::ClientBuilder::with_event_cache`]. With a SQLite store,
+     * it also stops existing databases from being converted to incremental
+     * auto-vacuum, see
+     * `matrix_sdk_sqlite::SqliteStoreConfig::convert_to_incremental_auto_vacuum`.
      */
     func systemIsMemoryConstrained()  -> ClientBuilder
     
@@ -5655,7 +5712,10 @@ open func sqliteStore(config: SqliteStoreBuilder) -> ClientBuilder  {
      * notification process for example.
      *
      * It disables the Event Cache and the Latest Events, see
-     * [`matrix_sdk::ClientBuilder::with_event_cache`].
+     * [`matrix_sdk::ClientBuilder::with_event_cache`]. With a SQLite store,
+     * it also stops existing databases from being converted to incremental
+     * auto-vacuum, see
+     * `matrix_sdk_sqlite::SqliteStoreConfig::convert_to_incremental_auto_vacuum`.
      */
 open func systemIsMemoryConstrained() -> ClientBuilder  {
     return try!  FfiConverterTypeClientBuilder_lift(try! rustCall() {
@@ -6083,11 +6143,12 @@ public protocol EncryptionProtocol: AnyObject, Sendable {
     func backupStateListener(listener: BackupStateListener)  -> TaskHandle
     
     /**
-     * Build a fresh dehydrated device, encrypt it with the supplied pickle
-     * key, and upload it to the homeserver. Returns the new device ID.
+     * Build a fresh dehydrated device, encrypt it with the supplied
+     * dehydration key, and upload it to the homeserver. Returns the new device
+     * ID.
      *
-     * The pickle key is a 32-byte secret, base64 encoded. Callers are
-     * responsible for storing the pickle key safely (typically in Secret
+     * The dehydration key is a 32-byte secret, base64 encoded. Callers are
+     * responsible for storing the dehydration key safely (typically in Secret
      * Storage via [`Encryption::start_dehydrated_devices`]).
      */
     func createDehydratedDevice(displayName: String?, pickleKey: String) async throws  -> String
@@ -6217,8 +6278,9 @@ public protocol EncryptionProtocol: AnyObject, Sendable {
     func resetRecoveryKey() async throws  -> String
     
     /**
-     * Start using dehydrated devices for this client, resolving the pickle key
-     * through Secret Storage and scheduling weekly rotation.
+     * Start using dehydrated devices for this client, resolving the
+     * dehydration key through Secret Storage and scheduling weekly
+     * rotation.
      *
      * The Rust-side copy of the recovery key is zeroized after Secret Storage
      * has been unlocked; the caller keeps responsibility for the string it
@@ -6369,11 +6431,12 @@ open func backupStateListener(listener: BackupStateListener) -> TaskHandle  {
 }
     
     /**
-     * Build a fresh dehydrated device, encrypt it with the supplied pickle
-     * key, and upload it to the homeserver. Returns the new device ID.
+     * Build a fresh dehydrated device, encrypt it with the supplied
+     * dehydration key, and upload it to the homeserver. Returns the new device
+     * ID.
      *
-     * The pickle key is a 32-byte secret, base64 encoded. Callers are
-     * responsible for storing the pickle key safely (typically in Secret
+     * The dehydration key is a 32-byte secret, base64 encoded. Callers are
+     * responsible for storing the dehydration key safely (typically in Secret
      * Storage via [`Encryption::start_dehydrated_devices`]).
      */
 open func createDehydratedDevice(displayName: String?, pickleKey: String)async throws  -> String  {
@@ -6794,8 +6857,9 @@ open func resetRecoveryKey()async throws  -> String  {
 }
     
     /**
-     * Start using dehydrated devices for this client, resolving the pickle key
-     * through Secret Storage and scheduling weekly rotation.
+     * Start using dehydrated devices for this client, resolving the
+     * dehydration key through Secret Storage and scheduling weekly
+     * rotation.
      *
      * The Rust-side copy of the recovery key is zeroized after Secret Storage
      * has been unlocked; the caller keeps responsibility for the string it
@@ -19161,16 +19225,6 @@ public protocol SqliteStoreBuilderProtocol: AnyObject, Sendable {
      */
     func poolMaxSize(poolMaxSize: UInt32?)  -> SqliteStoreBuilder
     
-    /**
-     * Tell the client that the system is memory constrained, like in a
-     * push notification process for example.
-     *
-     * So far, at the time of writing (2025-04-07), it changes the defaults
-     * of [`SqliteStoreConfig`]. Please check
-     * [`SqliteStoreConfig::with_low_memory_config`].
-     */
-    func systemIsMemoryConstrained()  -> SqliteStoreBuilder
-    
 }
 /**
  * A builder for configuring a Sqlite session store.
@@ -19359,23 +19413,6 @@ open func poolMaxSize(poolMaxSize: UInt32?) -> SqliteStoreBuilder  {
     uniffi_matrix_sdk_ffi_fn_method_sqlitestorebuilder_pool_max_size(
             self.uniffiCloneHandle(),
         FfiConverterOptionUInt32.lower(poolMaxSize),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * Tell the client that the system is memory constrained, like in a
-     * push notification process for example.
-     *
-     * So far, at the time of writing (2025-04-07), it changes the defaults
-     * of [`SqliteStoreConfig`]. Please check
-     * [`SqliteStoreConfig::with_low_memory_config`].
-     */
-open func systemIsMemoryConstrained() -> SqliteStoreBuilder  {
-    return try!  FfiConverterTypeSqliteStoreBuilder_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_matrix_sdk_ffi_fn_method_sqlitestorebuilder_system_is_memory_constrained(
-            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -26369,6 +26406,85 @@ public func FfiConverterTypeMsgLikeContent_lower(_ value: MsgLikeContent) -> Rus
 }
 
 
+/**
+ * A batch of the rooms the current user shares with another user.
+ */
+public struct MutualRooms: Equatable, Hashable {
+    /**
+     * The total number of shared rooms, across all batches.
+     */
+    public var count: UInt64
+    /**
+     * The IDs of the shared rooms in this batch.
+     */
+    public var joined: [String]
+    /**
+     * The token to pass as `from` to get the next batch, if there is one.
+     */
+    public var nextBatch: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The total number of shared rooms, across all batches.
+         */count: UInt64, 
+        /**
+         * The IDs of the shared rooms in this batch.
+         */joined: [String], 
+        /**
+         * The token to pass as `from` to get the next batch, if there is one.
+         */nextBatch: String?) {
+        self.count = count
+        self.joined = joined
+        self.nextBatch = nextBatch
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension MutualRooms: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMutualRooms: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MutualRooms {
+        return
+            try MutualRooms(
+                count: FfiConverterUInt64.read(from: &buf), 
+                joined: FfiConverterSequenceString.read(from: &buf), 
+                nextBatch: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MutualRooms, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.count, into: &buf)
+        FfiConverterSequenceString.write(value.joined, into: &buf)
+        FfiConverterOptionString.write(value.nextBatch, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMutualRooms_lift(_ buf: RustBuffer) throws -> MutualRooms {
+    return try FfiConverterTypeMutualRooms.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMutualRooms_lower(_ value: MutualRooms) -> RustBuffer {
+    return FfiConverterTypeMutualRooms.lower(value)
+}
+
+
 public struct NoticeMessageContent: Equatable, Hashable {
     public var body: String
     public var formatted: FormattedBody?
@@ -31380,8 +31496,8 @@ public func FfiConverterTypeSpaceRoom_lower(_ value: SpaceRoom) -> RustBuffer {
  */
 public struct StartDehydratedDevicesSettings: Equatable, Hashable {
     /**
-     * Force generation of a fresh random pickle key on start, replacing any
-     * existing entry in Secret Storage and the local cache.
+     * Force generation of a fresh random dehydration key on start, replacing
+     * any existing entry in Secret Storage and the local cache.
      */
     public var createNewKey: Bool
     /**
@@ -31390,7 +31506,7 @@ public struct StartDehydratedDevicesSettings: Equatable, Hashable {
      */
     public var rehydrate: Bool
     /**
-     * If `true`, the call becomes a no-op when no pickle key is cached
+     * If `true`, the call becomes a no-op when no dehydration key is cached
      * locally.
      */
     public var onlyIfKeyCached: Bool
@@ -31399,15 +31515,15 @@ public struct StartDehydratedDevicesSettings: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * Force generation of a fresh random pickle key on start, replacing any
-         * existing entry in Secret Storage and the local cache.
+         * Force generation of a fresh random dehydration key on start, replacing
+         * any existing entry in Secret Storage and the local cache.
          */createNewKey: Bool = false, 
         /**
          * Whether to attempt to rehydrate the existing dehydrated device, if any,
          * before creating the next one.
          */rehydrate: Bool = true, 
         /**
-         * If `true`, the call becomes a no-op when no pickle key is cached
+         * If `true`, the call becomes a no-op when no dehydration key is cached
          * locally.
          */onlyIfKeyCached: Bool = false) {
         self.createNewKey = createNewKey
@@ -36357,7 +36473,7 @@ enum DehydratedDeviceError: Swift.Error, Equatable, Hashable, Foundation.Localiz
     case NotLoggedIn(message: String)
     
     /**
-     * The supplied base64-encoded pickle key did not decode to 32 bytes.
+     * The supplied base64-encoded dehydration key did not decode to 32 bytes.
      */
     case InvalidPickleKey(message: String)
     
@@ -36482,7 +36598,7 @@ public enum DehydratedDeviceEvent: Equatable, Hashable {
      */
     case deleted
     /**
-     * A pickle key was cached in the local crypto store.
+     * A dehydration key was cached in the local crypto store.
      */
     case keyCached
     /**
@@ -63927,6 +64043,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_client_get_media_thumbnail() != 39373) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_get_mutual_rooms() != 61044) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_get_notification_settings() != 23861) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -63976,6 +64095,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_is_livekit_rtc_supported() != 40384) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_client_is_mutual_rooms_api_supported() != 18066) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_client_is_profiles_sliding_sync_extension_supported() != 2146) {
@@ -64341,7 +64463,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_clientbuilder_sqlite_store() != 59413) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_matrix_sdk_ffi_checksum_method_clientbuilder_system_is_memory_constrained() != 25170) {
+    if (uniffi_matrix_sdk_ffi_checksum_method_clientbuilder_system_is_memory_constrained() != 9454) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_clientbuilder_threads_enabled() != 10730) {
@@ -64362,7 +64484,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_encryption_backup_state_listener() != 47643) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_matrix_sdk_ffi_checksum_method_encryption_create_dehydrated_device() != 40440) {
+    if (uniffi_matrix_sdk_ffi_checksum_method_encryption_create_dehydrated_device() != 36404) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_encryption_curve25519_key() != 31520) {
@@ -64428,7 +64550,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_encryption_reset_recovery_key() != 28581) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_matrix_sdk_ffi_checksum_method_encryption_start_dehydrated_devices() != 2412) {
+    if (uniffi_matrix_sdk_ffi_checksum_method_encryption_start_dehydrated_devices() != 10913) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_encryption_stop_dehydrated_devices() != 55485) {
@@ -65311,9 +65433,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_sqlitestorebuilder_pool_max_size() != 11712) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_matrix_sdk_ffi_checksum_method_sqlitestorebuilder_system_is_memory_constrained() != 13762) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_syncservice_expire_sessions() != 7864) {
