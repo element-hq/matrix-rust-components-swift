@@ -11890,7 +11890,7 @@ public protocol RoomProtocol: AnyObject, Sendable {
     func subscribeToKnockRequests(listener: KnockRequestsListener) async throws  -> TaskHandle
     
     /**
-     * Subscribe to changes of this room's members.
+     * Subscribe to the updates of this room's members.
      *
      * The listener is called whenever something happened that may change the
      * members returned by [`Room::members_no_sync`]:
@@ -11898,7 +11898,8 @@ public protocol RoomProtocol: AnyObject, Sendable {
      * - an `m.room.member` state event is received in a sync response,
      * - an `m.room.power_levels` state event is received in a sync response,
      * as it changes the members' power levels and roles,
-     * - the global profile of one of the members changes.
+     * - the global profile of one of the members changes,
+     * - the whole list of members is reloaded from the homeserver.
      *
      * The listener carries no payload: the members should be reloaded with
      * [`Room::members_no_sync`] when it is called. A reload may find that
@@ -11909,7 +11910,7 @@ public protocol RoomProtocol: AnyObject, Sendable {
      *
      * Use the returned [`TaskHandle`] to cancel the subscription.
      */
-    func subscribeToMembersChanges(listener: RoomMembersChangesListener)  -> TaskHandle
+    func subscribeToMembersUpdates(listener: RoomMembersUpdatesListener)  -> TaskHandle
     
     func subscribeToRoomInfoUpdates(listener: RoomInfoListener)  -> TaskHandle
     
@@ -13958,7 +13959,7 @@ open func subscribeToKnockRequests(listener: KnockRequestsListener)async throws 
 }
     
     /**
-     * Subscribe to changes of this room's members.
+     * Subscribe to the updates of this room's members.
      *
      * The listener is called whenever something happened that may change the
      * members returned by [`Room::members_no_sync`]:
@@ -13966,7 +13967,8 @@ open func subscribeToKnockRequests(listener: KnockRequestsListener)async throws 
      * - an `m.room.member` state event is received in a sync response,
      * - an `m.room.power_levels` state event is received in a sync response,
      * as it changes the members' power levels and roles,
-     * - the global profile of one of the members changes.
+     * - the global profile of one of the members changes,
+     * - the whole list of members is reloaded from the homeserver.
      *
      * The listener carries no payload: the members should be reloaded with
      * [`Room::members_no_sync`] when it is called. A reload may find that
@@ -13977,12 +13979,12 @@ open func subscribeToKnockRequests(listener: KnockRequestsListener)async throws 
      *
      * Use the returned [`TaskHandle`] to cancel the subscription.
      */
-open func subscribeToMembersChanges(listener: RoomMembersChangesListener) -> TaskHandle  {
+open func subscribeToMembersUpdates(listener: RoomMembersUpdatesListener) -> TaskHandle  {
     return try!  FfiConverterTypeTaskHandle_lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_matrix_sdk_ffi_fn_method_room_subscribe_to_members_changes(
+    uniffi_matrix_sdk_ffi_fn_method_room_subscribe_to_members_updates(
             self.uniffiCloneHandle(),
-        FfiConverterCallbackInterfaceRoomMembersChangesListener_lower(listener),uniffiCallStatus
+        FfiConverterCallbackInterfaceRoomMembersUpdatesListener_lower(listener),uniffiCallStatus
     )
 })
 }
@@ -55223,49 +55225,49 @@ public func FfiConverterCallbackInterfaceRoomListServiceSyncIndicatorListener_lo
 
 
 /**
- * A listener for the changes of a room's members, registered with
- * [`Room::subscribe_to_members_changes`].
+ * A listener for the updates of a room's members, registered with
+ * [`Room::subscribe_to_members_updates`].
  */
-public protocol RoomMembersChangesListener: AnyObject, Sendable {
+public protocol RoomMembersUpdatesListener: AnyObject, Sendable {
     
-    func onChange() 
+    func onUpdate() 
     
 }
 
 
 // Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceRoomMembersChangesListener {
+fileprivate struct UniffiCallbackInterfaceRoomMembersUpdatesListener {
 
     // Create the VTable using a series of closures.
     // Swift automatically converts these into C callback functions.
     //
     // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceRoomMembersChangesListener = UniffiVTableCallbackInterfaceRoomMembersChangesListener(
+    static let vtable: UniffiVTableCallbackInterfaceRoomMembersUpdatesListener = UniffiVTableCallbackInterfaceRoomMembersUpdatesListener(
         uniffiFree: { (uniffiHandle: UInt64) -> () in
             do {
-                try FfiConverterCallbackInterfaceRoomMembersChangesListener.handleMap.remove(handle: uniffiHandle)
+                try FfiConverterCallbackInterfaceRoomMembersUpdatesListener.handleMap.remove(handle: uniffiHandle)
             } catch {
-                print("Uniffi callback interface RoomMembersChangesListener: handle missing in uniffiFree")
+                print("Uniffi callback interface RoomMembersUpdatesListener: handle missing in uniffiFree")
             }
         },
         uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
             do {
-                return try FfiConverterCallbackInterfaceRoomMembersChangesListener.handleMap.clone(handle: uniffiHandle)
+                return try FfiConverterCallbackInterfaceRoomMembersUpdatesListener.handleMap.clone(handle: uniffiHandle)
             } catch {
-                fatalError("Uniffi callback interface RoomMembersChangesListener: handle missing in uniffiClone")
+                fatalError("Uniffi callback interface RoomMembersUpdatesListener: handle missing in uniffiClone")
             }
         },
-        onChange: { (
+        onUpdate: { (
             uniffiHandle: UInt64,
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
             let makeCall = {
                 () throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceRoomMembersChangesListener.handleMap.get(handle: uniffiHandle) else {
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceRoomMembersUpdatesListener.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
-                return uniffiObj.onChange(
+                return uniffiObj.onUpdate(
                 )
             }
 
@@ -55285,30 +55287,30 @@ fileprivate struct UniffiCallbackInterfaceRoomMembersChangesListener {
     // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
     // This is safe because the pointee is initialized once during static init
     // and never mutated by either side of the FFI.  Its fields are C function pointers.
-    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceRoomMembersChangesListener> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceRoomMembersChangesListener>.allocate(capacity: 1)
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceRoomMembersUpdatesListener> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceRoomMembersUpdatesListener>.allocate(capacity: 1)
         ptr.initialize(to: vtable)
         return UnsafePointer(ptr)
     }()
 }
 
-private func uniffiCallbackInitRoomMembersChangesListener() {
-    uniffi_matrix_sdk_ffi_fn_init_callback_vtable_roommemberschangeslistener(UniffiCallbackInterfaceRoomMembersChangesListener.vtablePtr)
+private func uniffiCallbackInitRoomMembersUpdatesListener() {
+    uniffi_matrix_sdk_ffi_fn_init_callback_vtable_roommembersupdateslistener(UniffiCallbackInterfaceRoomMembersUpdatesListener.vtablePtr)
 }
 
 // FfiConverter protocol for callback interfaces
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterCallbackInterfaceRoomMembersChangesListener {
-    fileprivate static let handleMap = UniffiHandleMap<RoomMembersChangesListener>()
+fileprivate struct FfiConverterCallbackInterfaceRoomMembersUpdatesListener {
+    fileprivate static let handleMap = UniffiHandleMap<RoomMembersUpdatesListener>()
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-extension FfiConverterCallbackInterfaceRoomMembersChangesListener : FfiConverter {
-    typealias SwiftType = RoomMembersChangesListener
+extension FfiConverterCallbackInterfaceRoomMembersUpdatesListener : FfiConverter {
+    typealias SwiftType = RoomMembersUpdatesListener
     typealias FfiType = UInt64
 
 #if swift(>=5.8)
@@ -55345,15 +55347,15 @@ extension FfiConverterCallbackInterfaceRoomMembersChangesListener : FfiConverter
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterCallbackInterfaceRoomMembersChangesListener_lift(_ handle: UInt64) throws -> RoomMembersChangesListener {
-    return try FfiConverterCallbackInterfaceRoomMembersChangesListener.lift(handle)
+public func FfiConverterCallbackInterfaceRoomMembersUpdatesListener_lift(_ handle: UInt64) throws -> RoomMembersUpdatesListener {
+    return try FfiConverterCallbackInterfaceRoomMembersUpdatesListener.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterCallbackInterfaceRoomMembersChangesListener_lower(_ v: RoomMembersChangesListener) -> UInt64 {
-    return FfiConverterCallbackInterfaceRoomMembersChangesListener.lower(v)
+public func FfiConverterCallbackInterfaceRoomMembersUpdatesListener_lower(_ v: RoomMembersUpdatesListener) -> UInt64 {
+    return FfiConverterCallbackInterfaceRoomMembersUpdatesListener.lower(v)
 }
 
 
@@ -65048,7 +65050,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_room_subscribe_to_knock_requests() != 30200) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_matrix_sdk_ffi_checksum_method_room_subscribe_to_members_changes() != 14134) {
+    if (uniffi_matrix_sdk_ffi_checksum_method_room_subscribe_to_members_updates() != 43909) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_room_subscribe_to_room_info_updates() != 21243) {
@@ -65837,7 +65839,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_matrix_sdk_ffi_checksum_method_roominfolistener_call() != 26634) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_matrix_sdk_ffi_checksum_method_roommemberschangeslistener_on_change() != 17376) {
+    if (uniffi_matrix_sdk_ffi_checksum_method_roommembersupdateslistener_on_update() != 10141) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_roomstateeventslistener_on_update() != 57215) {
@@ -65974,7 +65976,7 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitRoomListLoadingStateListener()
     uniffiCallbackInitRoomListServiceStateListener()
     uniffiCallbackInitRoomListServiceSyncIndicatorListener()
-    uniffiCallbackInitRoomMembersChangesListener()
+    uniffiCallbackInitRoomMembersUpdatesListener()
     uniffiCallbackInitRoomMessageLikeEventsListener()
     uniffiCallbackInitRoomStateEventsListener()
     uniffiCallbackInitSearchServicePaginationStateListener()
