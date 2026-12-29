@@ -5268,6 +5268,16 @@ public protocol ClientBuilderProtocol: AnyObject, Sendable {
     func threadsEnabled(enabled: Bool, threadSubscriptions: Bool)  -> ClientBuilder
     
     /**
+     * Update parts of the current [`HttpSettings`], whilst leaving the rest of
+     * it untouched. Any argument that is `None` leaves the corresponding
+     * setting unchanged.
+     *
+     * Note: Calling [`ClientBuilder::http_settings`] afterwards replaces the
+     * entire settings value, discarding what was set by this function.
+     */
+    func updateHttpSettings(additionalRootCertificates: [HttpCertificate]?, disableBuiltInRootCertificates: Bool?)  -> ClientBuilder
+    
+    /**
      * Set up the search index store for this client, which is used to store
      * the message search index locally.
      *
@@ -5737,6 +5747,25 @@ open func threadsEnabled(enabled: Bool, threadSubscriptions: Bool) -> ClientBuil
             self.uniffiCloneHandle(),
         FfiConverterBool.lower(enabled),
         FfiConverterBool.lower(threadSubscriptions),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Update parts of the current [`HttpSettings`], whilst leaving the rest of
+     * it untouched. Any argument that is `None` leaves the corresponding
+     * setting unchanged.
+     *
+     * Note: Calling [`ClientBuilder::http_settings`] afterwards replaces the
+     * entire settings value, discarding what was set by this function.
+     */
+open func updateHttpSettings(additionalRootCertificates: [HttpCertificate]? = nil, disableBuiltInRootCertificates: Bool? = nil) -> ClientBuilder  {
+    return try!  FfiConverterTypeClientBuilder_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_matrix_sdk_ffi_fn_method_clientbuilder_update_http_settings(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionSequenceTypeHttpCertificate.lower(additionalRootCertificates),
+        FfiConverterOptionBool.lower(disableBuiltInRootCertificates),uniffiCallStatus
     )
 })
 }
@@ -64469,6 +64498,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_clientbuilder_threads_enabled() != 10730) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_matrix_sdk_ffi_checksum_method_clientbuilder_update_http_settings() != 60649) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_matrix_sdk_ffi_checksum_method_clientbuilder_with_search_index_store() != 62704) {
